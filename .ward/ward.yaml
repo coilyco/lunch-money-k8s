@@ -1,8 +1,0 @@
-# Catalog metadata for the cross-repo knowledge graph. Dev verbs are justfile recipes.
-# check_catalog_block pins this exact path.
-
-catalog:  # cross-repo knowledge-graph metadata; schema coilysiren/agentic-os-kai#420
-  description: "MCP server for the Lunch Money API, served over HTTP and packaged with a generic Helm chart. Fleet deployment stays in the deploy repo."
-  dependsOn: []
-  providesApis:
-    - lunch-money-mcp-server
