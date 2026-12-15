@@ -1,6 +1,6 @@
 ---
 name: repo-lunch-money-k8s
-description: MCP server and Helm chart for the Lunch Money personal-finance API. Triggers - lunch-money-k8s, helm, mcp, model-context-protocol, personal-finance
+description: MCP server for the Lunch Money personal-finance API. Triggers - lunch-money-k8s, mcp, model-context-protocol, personal-finance
 ---
 
 # repo-lunch-money-k8s

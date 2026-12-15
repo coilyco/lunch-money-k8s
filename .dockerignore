@@ -3,7 +3,6 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .git/
-chart/
 tests/
 scripts/
 rules.yaml

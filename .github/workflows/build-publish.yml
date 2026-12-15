@@ -1,4 +1,4 @@
-# Tests and validates the Helm chart, then pushes the lunch-money-mcp image to GHCR on
+# Tests, then pushes the lunch-money-mcp image to GHCR on
 # every push to main. Rollout is Flux from coilyco/deploy, and no cluster credential here.
 name: build-publish
 
@@ -36,27 +36,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
 
-  helm:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - run: bash scripts/ward-helm.sh lint
-      - run: bash scripts/ward-helm.sh template
-
-      - name: Alert Sentry on main failure
-        if: ${{ failure() && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_CI_DSN }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        uses: coilyco/.github/actions/alert-sentry@f21386d063a6b7acf8fff11b4b06ad22255e1bda
-
   publish:
-    needs: [test, helm]
+    needs: [test]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

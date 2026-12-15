@@ -54,11 +54,3 @@ docker *ARGS:
 # Validate the trusted GHCR publisher shell contract.
 check-publish *ARGS:
     @bash -n scripts/publish-image.sh "$@"
-
-# Lint the Helm chart.
-helm-lint *ARGS:
-    @bash scripts/ward-helm.sh lint "$@"
-
-# Render the Helm chart with default and example values.
-helm-template *ARGS:
-    @bash scripts/ward-helm.sh template "$@"

@@ -8,20 +8,18 @@ Repo-local subset. Full operating context for Kai lives in `coilysiren/agentic-o
 
 ## Scope
 
-MCP server for the Lunch Money personal-finance API. Containerized, served over streamable HTTP, and packaged with a generic Helm chart. Fleet deployment is handled from `coilyco-bridge/deploy`.
+MCP server for the Lunch Money personal-finance API. Containerized and served over streamable HTTP. Fleet deployment is handled from `coilyco-bridge/deploy`.
 
 ## Project shape
 
 - `lunch_money_mcp/` - Python package, the MCP server itself.
 - `Dockerfile` - image build for the MCP server.
-- `chart/` - generic Helm chart for standalone Kubernetes installs.
-- `examples/` - example values for chart consumers.
 - `scripts/categorize.py` - auto-categorization driver.
-- `docs/` - flat documentation (chart, deploy, FEATURES).
+- `docs/` - flat documentation (FEATURES).
 
 ## Repo boundaries
 
-This repo owns the MCP server source, image build, generic Helm chart, and auto-categorization script. Fleet-specific values, secrets, exposure, and rollout stay in `coilyco-bridge/deploy`. The Lunch Money API and its v1/v2 shape live upstream and are not maintained here.
+This repo owns the MCP server source, image build, and auto-categorization script. Fleet-specific values, secrets, exposure, and rollout stay in `coilyco-bridge/deploy`. The Lunch Money API and its v1/v2 shape live upstream and are not maintained here.
 
 ## Commands
 
@@ -37,16 +35,15 @@ Never commit a real `rules.yaml` or LUNCH_MONEY_TOKEN. Token lives in a Kubernet
 
 ## Cross-repo contracts
 
-The generic chart defaults to `docker.io/coilysiren/lunch-money-k8s`. GitHub
+GitHub
 Actions publishes the single-architecture fleet image as
 `ghcr.io/coilyco/lunch-money-mcp:<full-source-sha>` and verifies the remote
 manifest. `coilyco/deploy` consumes that exact reference and owns its rollout.
 
 ## Release
 
-Every push to `main` runs tests, validates the Helm chart, and publishes one
-source-SHA fleet image to GHCR. Chart behavior changes bump
-`chart/Chart.yaml` in the same commit. Fleet deploy changes land in the deploy
+Every push to `main` runs tests and publishes one
+source-SHA fleet image to GHCR. Fleet deploy changes land in the deploy
 repo, not here.
 
 ## Agent rules
