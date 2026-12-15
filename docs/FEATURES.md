@@ -19,13 +19,9 @@ What lunch-money-k8s ships today.
 ## Deployment
 
 - Dockerfile building a slim uv-based image. GitHub Actions
-  (`.github/workflows/build-publish.yml`) runs app tests, validates the Helm
-  chart, and publishes the single-architecture fleet image as
+  (`.github/workflows/build-publish.yml`) runs app tests and publishes the single-architecture fleet image as
   `ghcr.io/coilyco/lunch-money-mcp:<full-source-sha>` on every push to main.
   The publisher verifies the remote manifest.
-- Generic Helm chart with a Deployment, Service, ServiceAccount, optional
-  Secret, rules ConfigMap, Ingress, autoscaling, disruption budget, network
-  policy, probes, and a connection test.
 - Fleet deploy bundle in `coilyco-bridge/deploy/services/lunch-money-mcp/`
   owns Kai's secret wiring, tailnet exposure, and rollout.
 

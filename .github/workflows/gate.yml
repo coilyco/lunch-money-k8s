@@ -1,5 +1,5 @@
 # The org ruleset's required check (COI-3297): a job named `gate`, on PRs and main pushes.
-# Runs the test and helm steps of build-publish.yml without publishing. No secrets.
+# Runs the test steps of build-publish.yml without publishing. No secrets.
 name: gate
 
 on:
@@ -28,5 +28,3 @@ jobs:
       - run: uv sync --group dev
       - run: uv run pytest
       - run: bash scripts/ward-quality.sh check
-      - run: bash scripts/ward-helm.sh lint
-      - run: bash scripts/ward-helm.sh template
