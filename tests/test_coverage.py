@@ -68,3 +68,13 @@ def test_an_error_answered_with_200_is_not_an_empty_list(read):
 def test_an_empty_list_is_still_empty():
     client = _client(lambda request: httpx.Response(200, json=[]))
     assert client.tags() == []
+
+
+def test_summary_adds_the_primary_currency_amount(monkeypatch):
+    rows = [{"amount": "10.00", "to_base": 7.5}, {"amount": "2.00", "to_base": None}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"transactions": rows, "has_more": False})
+
+    monkeypatch.setattr(server, "_client", _client(handler))
+    assert server.spending_summary("2026-01-01", "2026-01-31")["total"] == 9.5
