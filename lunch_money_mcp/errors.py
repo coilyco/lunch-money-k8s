@@ -1,14 +1,15 @@
-"""Crash reporting to Sentry, crashes only (teable:coilyco/deploy#8347).
+"""Crash and MCP request trace reporting to Sentry.
 
 Every integration stays on so a crash is fully annotated, and the keys that
-hold financial data are scrubbed wherever they appear. Off unless SENTRY_DSN is set.
+hold financial data are scrubbed wherever they appear. A trace is cut to timing:
+the MCP integration records tool arguments with PII off, and HTTP spans name API
+paths and queries. Off unless SENTRY_DSN is set.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import time
 from typing import TYPE_CHECKING, Any
 
 import sentry_sdk
@@ -19,7 +20,12 @@ from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
 if TYPE_CHECKING:
     from sentry_sdk.types import Event
 
-SENTRY_EVENTS_PER_MINUTE = 20
+TRACES_SAMPLE_RATE_ENV = "LUNCH_MONEY_SENTRY_TRACES_SAMPLE_RATE"
+DEFAULT_TRACES_SAMPLE_RATE = 1.0
+# What a span may say about an MCP call. An allowlist, so a new SDK field stays out.
+_SPAN_DATA_KEYS = frozenset(
+    {"mcp.method.name", "mcp.tool.name", "mcp.transport", "network.transport"}
+)
 # Frame locals and request bodies stay on, because they make a crash readable.
 # These keys hold financial or account data and are scrubbed wherever they appear.
 USER_DATA_KEYS = [
@@ -61,18 +67,19 @@ _MCP_ARGUMENT = "mcp.request.argument."
 _log = logging.getLogger(__name__)
 _initialized = False
 _active = False
-_window: list[float] = []
 
 
-def _within_budget(now: float) -> bool:
-    """Cap events per process so one crash loop cannot spend the monthly quota."""
-    cutoff = now - 60.0
-    while _window and _window[0] < cutoff:
-        _window.pop(0)
-    if len(_window) >= SENTRY_EVENTS_PER_MINUTE:
-        return False
-    _window.append(now)
-    return True
+def traces_sample_rate() -> float:
+    """The share of requests traced. A value outside 0 to 1 falls back to the default."""
+    raw = os.environ.get(TRACES_SAMPLE_RATE_ENV, "").strip()
+    try:
+        rate = float(raw) if raw else DEFAULT_TRACES_SAMPLE_RATE
+    except ValueError:
+        rate = -1.0
+    if not 0.0 <= rate <= 1.0:
+        _log.warning("%s is not a number from 0 to 1; using the default", TRACES_SAMPLE_RATE_ENV)
+        return DEFAULT_TRACES_SAMPLE_RATE
+    return rate
 
 
 def _scrub_mcp_arguments(event: Event) -> None:
@@ -87,14 +94,36 @@ def _scrub_mcp_arguments(event: Event) -> None:
 
 
 def _before_send(event: Event, _hint: dict[str, Any]) -> Event | None:
-    if not _within_budget(time.monotonic()):
-        return None
     _scrub_mcp_arguments(event)
     return event
 
 
+def _timing_only(span: dict[str, Any]) -> dict[str, Any]:
+    data = span.get("data") or {}
+    return {**span, "data": {k: v for k, v in data.items() if k in _SPAN_DATA_KEYS}}
+
+
+def _before_send_transaction(event: Event, _hint: dict[str, Any]) -> Event | None:
+    """Keep MCP calls only, so health probes send nothing, and cut them to timing."""
+    sent: dict[str, Any] = dict(event)
+    spans = [s for s in sent.get("spans") or [] if str(s.get("op", "")).startswith("mcp.")]
+    contexts = sent.get("contexts") or {}
+    trace = contexts.get("trace") or {}
+    # Over stdio there is no HTTP transaction, and the MCP call is the root.
+    if not spans and not str(trace.get("op", "")).startswith("mcp."):
+        return None
+    sent["spans"] = [_timing_only(s) for s in spans]
+    sent["contexts"] = {"trace": _timing_only(trace)}
+    for key in ("breadcrumbs", "extra", "user"):
+        sent.pop(key, None)
+    request = sent.get("request")
+    if isinstance(request, dict):
+        sent["request"] = {key: request[key] for key in ("method", "url") if key in request}
+    return sent  # type: ignore[return-value]
+
+
 def init_error_tracking() -> bool:
-    """Turn crash reporting on once, when SENTRY_DSN is set."""
+    """Turn crash reporting and tracing on once, when SENTRY_DSN is set."""
     global _active, _initialized
     if _initialized:
         return _active
@@ -105,7 +134,10 @@ def init_error_tracking() -> bool:
     try:
         sentry_sdk.init(
             dsn=dsn,
-            traces_sample_rate=0.0,
+            traces_sample_rate=traces_sample_rate(),
+            before_send_transaction=_before_send_transaction,
+            # No sentry-trace headers on calls to Lunch Money.
+            trace_propagation_targets=[],
             environment=os.environ.get("SENTRY_ENVIRONMENT", "homelab"),
             before_send=_before_send,
             send_default_pii=False,
