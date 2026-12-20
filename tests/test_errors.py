@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import subprocess
+import sys
 
 import pytest
 import sentry_sdk
@@ -184,6 +187,63 @@ def test_init_failure_logs_the_class_and_never_the_dsn(monkeypatch, caplog):
         assert errors.init_error_tracking() is False
     assert "ValueError" in caplog.text
     assert "secret-key" not in caplog.text
+
+
+# A fresh interpreter, so the server is built in the order production builds it.
+_SERVE_ONE_CALL = """
+import json
+import sentry_sdk
+from sentry_sdk.transport import Transport
+
+sent = []
+
+
+class Capture(Transport):
+    def capture_envelope(self, envelope):
+        transaction = envelope.get_transaction_event()
+        if transaction is not None:
+            sent.append(transaction)
+
+
+real_init = sentry_sdk.init
+sentry_sdk.init = lambda **kwargs: real_init(transport=Capture(), **kwargs)
+
+from starlette.testclient import TestClient
+
+from lunch_money_mcp import server
+
+
+def drive(**_kwargs):
+    accept = {"Accept": "application/json, text/event-stream"}
+    params = {"protocolVersion": "2025-03-26", "capabilities": {}}
+    params["clientInfo"] = {"name": "t", "version": "1"}
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params}
+    call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call"}
+    call["params"] = {"name": "api_version", "arguments": {}}
+    app = server.mcp.streamable_http_app()
+    with TestClient(app, base_url="http://127.0.0.1:8080") as client:
+        opened = client.post("/mcp", json=init, headers=accept)
+        session = {**accept, "mcp-session-id": opened.headers["mcp-session-id"]}
+        ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        client.post("/mcp", json=ready, headers=session)
+        client.post("/mcp", json=call, headers=session).raise_for_status()
+    sentry_sdk.flush()
+
+
+server.mcp.run = drive
+server.main()
+print(json.dumps(sent, default=str))
+"""
+
+
+def test_the_served_tools_are_traced_as_production_starts_them():
+    env = {**os.environ, "SENTRY_DSN": DSN, "LUNCH_MONEY_MCP_TRANSPORT": "http"}
+    env["LUNCH_MONEY_TOKEN"] = "not-a-token"
+    command = [sys.executable, "-c", _SERVE_ONE_CALL]
+    run = subprocess.run(command, env=env, capture_output=True, text=True, check=True, timeout=60)
+    traces = json.loads(run.stdout.splitlines()[-1])
+    tools = [span["data"]["mcp.tool.name"] for trace in traces for span in trace["spans"]]
+    assert tools == ["api_version"]
 
 
 # Built at runtime, so source context around a raise cannot hold it.

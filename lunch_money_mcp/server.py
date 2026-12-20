@@ -36,6 +36,8 @@ def _build_mcp() -> FastMCP:
     )
 
 
+# First: the SDK wraps only the MCP handlers registered after it starts.
+init_error_tracking()
 mcp = _build_mcp()
 
 # Lazily constructed so the server imports without a token present.
@@ -389,7 +391,6 @@ def spending_summary(start_date: str | None = None, end_date: str | None = None)
 
 def main() -> None:
     """Run over stdio, or streamable HTTP when LUNCH_MONEY_MCP_TRANSPORT=http."""
-    init_error_tracking()
     transport = os.environ.get("LUNCH_MONEY_MCP_TRANSPORT", "stdio")
     try:
         if transport in ("http", "streamable-http"):
