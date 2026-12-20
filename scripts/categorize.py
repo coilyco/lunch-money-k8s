@@ -10,7 +10,6 @@ from datetime import date, timedelta
 
 from lunch_money_mcp.client import LunchMoney
 from lunch_money_mcp.rules import load_rules, match_category
-from lunch_money_mcp.server import list_transactions
 
 LOOKBACK_DAYS = int(os.environ.get("LUNCH_MONEY_CATEGORIZE_DAYS", "90"))
 
@@ -33,7 +32,8 @@ def main() -> None:
 
     rules = config["rules"]
     start = (date.today() - timedelta(days=LOOKBACK_DAYS)).isoformat()
-    txns = list_transactions(start_date=start, uncategorized_only=True)
+    every = api.all_transactions(start, date.today().isoformat())
+    txns = [t for t in every if not t.get("category_id")]
     assigned, unmatched = 0, []
     for t in txns:
         payee = t.get("payee") or ""

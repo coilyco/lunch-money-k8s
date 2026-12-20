@@ -87,15 +87,17 @@ def list_transactions(
     status: str | None = None,
     limit: int | None = None,
     offset: int | None = None,
-) -> list[dict]:
+) -> dict:
     """List transactions in a date range (YYYY-MM-DD). Defaults to the last 30 days.
 
     uncategorized_only surfaces just transactions still needing a category. The
     category_id, tag_id, asset_id, and status filters narrow server-side; limit
-    and offset paginate.
+    and offset paginate. has_more means the range holds rows past this page: call
+    again with offset=next_offset before saying something is absent. scanned
+    counts the rows read, returned the rows left after uncategorized_only.
     """
     start, end = _default_range(start_date, end_date)
-    txns = _api().transactions(
+    txns, has_more = _api().transaction_page(
         start,
         end,
         category_id=category_id,
@@ -105,9 +107,21 @@ def list_transactions(
         limit=limit,
         offset=offset,
     )
+    scanned = len(txns)
     if uncategorized_only:
         txns = [t for t in txns if not t.get("category_id")]
-    return [
+    # Coverage goes ahead of the rows: a consumer that cuts a long result cuts the tail.
+    coverage = {
+        "start_date": start,
+        "end_date": end,
+        "scanned": scanned,
+        "returned": len(txns),
+        "has_more": has_more,
+        "next_offset": (offset or 0) + scanned if has_more else None,
+    }
+    if has_more:
+        coverage["warning"] = f"partial: only {scanned} rows of this range were read"
+    rows = [
         {
             "id": t["id"],
             "date": t["date"],
@@ -121,6 +135,7 @@ def list_transactions(
         }
         for t in txns
     ]
+    return {**coverage, "transactions": rows}
 
 
 @mcp.tool()
@@ -377,7 +392,8 @@ def spending_summary(start_date: str | None = None, end_date: str | None = None)
     """Total spend per category over a date range. Defaults to the last 30 days."""
     start, end = _default_range(start_date, end_date)
     by_category: dict[str, float] = defaultdict(float)
-    for t in _api().transactions(start, end):
+    txns = _api().all_transactions(start, end)
+    for t in txns:
         name = t.get("category_name") or "Uncategorized"
         by_category[name] += float(t.get("amount") or 0)
     ranked = sorted(by_category.items(), key=lambda kv: kv[1], reverse=True)
@@ -385,6 +401,7 @@ def spending_summary(start_date: str | None = None, end_date: str | None = None)
         "start_date": start,
         "end_date": end,
         "total": round(sum(by_category.values()), 2),
+        "transaction_count": len(txns),
         "by_category": [{"category": n, "amount": round(v, 2)} for n, v in ranked],
     }
 

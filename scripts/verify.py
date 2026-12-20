@@ -7,9 +7,12 @@ def main() -> None:
     cats = list_categories()
     print(f"categories: {len(cats)}")
 
-    txns = list_transactions()
+    page = list_transactions()
+    txns = page["transactions"]
     uncategorized = sum(1 for t in txns if not t.get("category_id"))
-    print(f"transactions (last 30d): {len(txns)}  uncategorized: {uncategorized}")
+    print(
+        f"transactions (last 30d): {len(txns)}  uncategorized: {uncategorized}  more: {page['has_more']}"
+    )
 
     summary = spending_summary()
     print(f"total spend (last 30d): {summary['total']}")

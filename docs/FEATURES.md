@@ -12,6 +12,9 @@ What lunch-money-k8s ships today.
 - stdio transport for local clients and streamable HTTP for a Kubernetes
   service, with env-driven host and origin allowlists against DNS rebinding.
 - API client with 429 rate-limit backoff.
+- `list_transactions` states what it read (`has_more`, `next_offset`) ahead of
+  the rows, `spending_summary` totals every page, and an unrecognized upstream
+  answer is an error instead of an empty list.
 - Every crash and a timing-only trace of each MCP call go to Sentry when
   `SENTRY_DSN` is set (`errors.py`).
 - `scripts/categorize.py` seeds categories and assigns transactions by
