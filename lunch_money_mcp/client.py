@@ -13,6 +13,8 @@ API_BASES = {
 }
 SSM_TOKEN_PATH = "/coilysiren/lunchmoney/api-token"
 MAX_RETRIES = 5
+# Upstream pages hold 1000 rows, so this is far past any real ledger.
+MAX_PAGES = 100
 
 
 def _load_token() -> str:
@@ -83,20 +85,23 @@ class LunchMoney:
     def _delete(self, path: str, **params) -> dict:
         return self._send("DELETE", path, params={k: v for k, v in params.items() if v})
 
-    def _get_list(self, path: str, **params) -> list:
-        """GET an endpoint that returns a bare JSON array."""
-        data = self._get(path, **params)
-        return data if isinstance(data, list) else []
-
     @staticmethod
     def _unwrap(data, *keys: str) -> list:
-        """Pull the list out of a wrapped response, tolerating v1/v2 key names."""
+        """Pull the list out of a bare or wrapped response, tolerating v1/v2 key names.
+
+        Any other shape raises. Lunch Money reports some errors with a 200, and an
+        unread answer must not look like an empty ledger.
+        """
         if isinstance(data, list):
             return data
         for key in keys:
             if isinstance(data, dict) and isinstance(data.get(key), list):
                 return data[key]
-        return []
+        if isinstance(data, dict):
+            got = str(data.get("error") or data.get("message") or sorted(data))
+        else:
+            got = type(data).__name__
+        raise RuntimeError(f"expected a list under {' or '.join(keys)}, got: {got[:200]}")
 
     # --- user ---
     def me(self) -> dict:
@@ -137,12 +142,28 @@ class LunchMoney:
 
     # --- tags ---
     def tags(self) -> list:
-        return self._get_list("/tags")
+        return self._unwrap(self._get("/tags"), "tags")
 
     # --- transactions ---
-    def transactions(self, start_date: str, end_date: str, **filters) -> list[dict]:
+    def transaction_page(
+        self, start_date: str, end_date: str, **filters
+    ) -> tuple[list[dict], bool]:
+        """One upstream page, and whether more rows exist past it."""
         data = self._get("/transactions", start_date=start_date, end_date=end_date, **filters)
-        return self._unwrap(data, "transactions")
+        rows = self._unwrap(data, "transactions")
+        return rows, bool(isinstance(data, dict) and data.get("has_more"))
+
+    def all_transactions(self, start_date: str, end_date: str) -> list[dict]:
+        """Every row in the range. Raises instead of returning part of it."""
+        rows: list[dict] = []
+        for _ in range(MAX_PAGES):
+            page, has_more = self.transaction_page(start_date, end_date, offset=len(rows) or None)
+            rows += page
+            if not has_more:
+                return rows
+            if not page:
+                break
+        raise RuntimeError(f"could not read every transaction, stopped after {len(rows)}")
 
     def transaction(self, transaction_id: int) -> dict:
         return self._get(f"/transactions/{transaction_id}")
@@ -175,11 +196,13 @@ class LunchMoney:
 
     # --- recurring ---
     def recurring_items(self, start_date: str, end_date: str) -> list:
-        return self._get_list("/recurring_items", start_date=start_date, end_date=end_date)
+        data = self._get("/recurring_items", start_date=start_date, end_date=end_date)
+        return self._unwrap(data, "recurring_items")
 
     # --- budgets (v2: /summary) ---
     def budgets(self, start_date: str, end_date: str) -> list:
-        return self._get_list(self._budgets_path, start_date=start_date, end_date=end_date)
+        data = self._get(self._budgets_path, start_date=start_date, end_date=end_date)
+        return self._unwrap(data, "budgets", "categories")
 
     def upsert_budget(
         self, start_date: str, category_id: int, amount: float, currency: str

@@ -1,10 +1,15 @@
 """Dump uncategorized transactions as TSV - id, date, amount, payee."""
 
-from lunch_money_mcp.server import list_transactions
+from datetime import date, timedelta
+
+from lunch_money_mcp.client import LunchMoney
 
 
 def main() -> None:
-    txns = list_transactions(uncategorized_only=True)
+    end = date.today()
+    start = end - timedelta(days=30)
+    every = LunchMoney().all_transactions(start.isoformat(), end.isoformat())
+    txns = [t for t in every if not t.get("category_id")]
     for t in sorted(txns, key=lambda x: x.get("payee") or ""):
         print(f"{t['id']}\t{t['date']}\t{t.get('amount')}\t{t.get('payee')}")
 

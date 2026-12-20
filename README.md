@@ -19,7 +19,7 @@ For read/write API coverage, this is feature parity with the [other Lunch Money 
 
 ## Tools
 
-- `list_transactions` - transactions in a date range, optional uncategorized filter
+- `list_transactions` - one page of transactions in a date range, coverage fields first, optional uncategorized filter
 - `list_categories` / `create_category` - read and create categories
 - `categorize_transaction` - assign a category to a transaction
 - `spending_summary` - total spend per category
