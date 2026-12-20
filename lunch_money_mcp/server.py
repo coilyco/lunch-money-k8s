@@ -389,13 +389,18 @@ def update_crypto(crypto_id: int, balance: float | None = None, name: str | None
 
 @mcp.tool()
 def spending_summary(start_date: str | None = None, end_date: str | None = None) -> dict:
-    """Total spend per category over a date range. Defaults to the last 30 days."""
+    """Total spend per category over a date range, in the primary currency.
+
+    Defaults to the last 30 days.
+    """
     start, end = _default_range(start_date, end_date)
     by_category: dict[str, float] = defaultdict(float)
     txns = _api().all_transactions(start, end)
     for t in txns:
         name = t.get("category_name") or "Uncategorized"
-        by_category[name] += float(t.get("amount") or 0)
+        # amount is in the row's own currency, to_base in the account's.
+        base = t.get("to_base")
+        by_category[name] += float((t.get("amount") if base is None else base) or 0)
     ranked = sorted(by_category.items(), key=lambda kv: kv[1], reverse=True)
     return {
         "start_date": start,
